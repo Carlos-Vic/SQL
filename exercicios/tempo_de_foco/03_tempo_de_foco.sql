@@ -81,7 +81,28 @@ SELECT count(primCliente),
 FROM tb_join;
 
 
--- 11. 
+-- 10. Como foi a curva de Churn do Curso de SQL?
+WITH tb_clientes_d1 AS(
+        SELECT DISTINCT idCliente
+        FROM transacoes
+        WHERE DtCriacao >= '2025-08-25'
+        AND DtCriacao < '2025-08-26'
+)
+
+SELECT  substr(t2.DtCriacao, 1, 10) AS DtDia,
+        count(DISTINCT t1.IdCliente) AS QtdeClientes,
+        1. * count(DISTINCT t1.IdCliente) / (SELECT count(*) FROM tb_clientes_d1) AS pctRetencao,
+        1 - (1. * count(DISTINCT t1.IdCliente) / (SELECT count(*) FROM tb_clientes_d1)) AS pctChurn
+
+FROM tb_clientes_d1 AS t1
+LEFT JOIN transacoes AS t2
+ON t1.IdCliente = t2.IdCliente
+WHERE t2.DtCriacao >= '2025-08-25'
+AND t2.DtCriacao < '2025-08-30'
+GROUP BY DtDia;
+
+
+-- 11. Quem iniciou o curso no primeiro dia, em média assistiu quantas aulas?
 -- quem participou da primeira aula
 WITH tb_primeiro_dia AS (
     SELECT DISTINCT idCliente
@@ -113,3 +134,54 @@ tb_cliente_dias AS (
 -- calculando a média
 SELECT avg(QtdeDiasPresente) 
 FROM tb_cliente_dias;
+
+
+--12. Dentre os clientes de janeiro/2025, quantos assistiram o curso de SQL?
+WITH tb_clientes_janeiro AS(
+        SELECT DISTINCT IdCliente AS clientesJaneiro
+        FROM transacoes
+        WHERE DtCriacao >= '2025-01-01'
+        AND DtCriacao < '2025-02-01'
+),
+
+tb_dias_curso AS(
+        SELECT DISTINCT IdCliente AS clientesCurso
+        FROM transacoes
+        WHERE DtCriacao >= '2025-08-25'
+        AND DtCriacao < '2025-08-30'
+)
+
+SELECT count(t1.clientesJaneiro) AS qtdeClientesJaneiro,
+        count(t2.clientesCurso) AS qtdeClientesCurso
+FROM tb_clientes_janeiro AS t1
+LEFT JOIN tb_dias_curso AS t2
+ON t1.clientesJaneiro = t2.clientesCurso;
+
+
+-- 13. 
+WITH tb_alunos_dia01 AS (
+        SELECT DISTINCT IdCliente
+        FROM transacoes
+        WHERE substr(DtCriacao, 1, 10) = '2025-08-25'
+),
+tb_dia_cliente AS (
+        SELECT t1.IdCliente,
+                substr(t2.DtCriacao, 1, 10) AS DtDia,
+                count(*) AS qtdInteracoes
+        FROM tb_alunos_dia01 AS t1
+        LEFT JOIN transacoes AS t2
+        ON t1.IdCliente = t2.IdCliente
+        AND t2.DtCriacao >= '2025-08-25'
+        AND t2.DtCriacao < '2025-08-30'
+        GROUP BY t1.IdCliente, DtDia
+        ORDER BY t1.IdCliente, DtDia
+),
+tb_rn AS (
+        SELECT *,
+                row_number() OVER (PARTITION BY IdCliente ORDER BY qtdInteracoes DESC, DtDia) AS rn
+        FROM tb_dia_cliente
+)
+
+SELECT *
+FROM tb_rn
+WHERE rn = 1;
