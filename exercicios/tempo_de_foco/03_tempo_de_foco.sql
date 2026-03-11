@@ -54,6 +54,81 @@ GROUP BY t1.IdCliente, idadeBase;
 -- Precisa visualizar os dados em outro lugar (excel, sheets, python) para entender a relação entre idadeBase e QtdeTransacoes
 
 
+-- 5. Quantidade de transações acumuladas ao longo do tempo? Que dia atingiu 100000 transações?
+WITH tb_transacoes AS (
+        SELECT count(DISTINCT IdTransacao) AS qtdeTransacao,
+                substr(DtCriacao, 1, 10) AS dtDia         
+        FROM transacoes
+        GROUP BY dtDia
+),
+tb_acumulada AS (
+        SELECT *,
+                sum(qtdeTransacao) OVER (ORDER BY dtDia) AS transacaoAcumulada
+        FROM tb_transacoes
+)
+
+SELECT * 
+FROM tb_acumulada
+WHERE transacaoAcumulada > 100000
+LIMIT 1;
+
+
+-- 6. Quantidade de usuários cadastrados (absoluto e acumulado) ao longo do tempo?
+WITH tb_clientes AS (
+        SELECT count(DISTINCT idCliente) AS qtdeClientes,
+                substr(DtCriacao, 1, 10) AS DtDia
+        FROM clientes
+        GROUP BY DtDia
+        ORDER BY DtDia
+)
+
+SELECT *,
+        sum(qtdeClientes) OVER (ORDER BY DtDia) AS qtdeClientesAcumulada
+FROM tb_clientes;
+
+
+-- 7. Qual dia da semana mais ativo de cada usuário?
+WITH tb_dias_semana AS (
+        SELECT DISTINCT IdCliente,
+                count(DISTINCT IdTransacao) AS qtdeTransacao,
+                strftime('%w',datetime(substr(DtCriacao, 1, 19))) AS DiaSemana
+        FROM transacoes
+        GROUP BY IdCliente, DiaSemana      
+),
+tb_rn AS (
+        SELECT *,
+                row_number() OVER (PARTITION BY IdCliente ORDER BY qtdeTransacao DESC) AS rn
+        FROM tb_dias_semana
+)
+SELECT idCliente,
+        qtdeTransacao,
+        CASE
+                WHEN DiaSemana = '0' THEN 'Domingo'
+                WHEN DiaSemana = '1' THEN 'Segunda'
+                WHEN DiaSemana = '2' THEN 'Terça'
+                WHEN DiaSemana = '3' THEN 'Quarta'
+                WHEN DiaSemana = '4' THEN 'Quinta'
+                WHEN DiaSemana = '5' THEN 'Sexta'
+                WHEN DiaSemana = '6' THEN 'Sábado'
+        END AS DescDiaSemana
+FROM tb_rn
+WHERE rn = 1;
+
+
+-- 8. Qual o saldo de pontos acumulados de cada usuário?
+WITH tb_pontos AS (
+        SELECT IdCliente,
+                substr(DtCriacao, 1, 10) AS DtDia,
+                sum(qtdePontos) AS totalPontos
+        FROM transacoes
+        GROUP BY idCliente, DtDia
+)
+SELECT *,
+        sum(totalPontos) OVER (PARTITION BY idCliente ORDER BY DtDia) AS pontosAcumulados,
+        ROW_NUMBER() OVER (PARTITION BY idCliente ORDER BY DtDia) AS rn
+FROM tb_pontos;
+
+
 -- 9. Dos clientes que começaram SQL no primeiro dia, quantos chegaram ao 5º dia?
 WITH tb_cliente_primeiro_dia AS (
     SELECT DISTINCT idCliente
@@ -158,7 +233,7 @@ LEFT JOIN tb_dias_curso AS t2
 ON t1.clientesJaneiro = t2.clientesCurso;
 
 
--- 13. 
+-- 13. Qual o dia com maior engajamento de cada aluno que iniciou o curso no dia 01?
 WITH tb_alunos_dia01 AS (
         SELECT DISTINCT IdCliente
         FROM transacoes
